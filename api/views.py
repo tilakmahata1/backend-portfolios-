@@ -11,6 +11,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework import status
 
+from .models import ContactMessage
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,16 +45,20 @@ def submit_contact(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    if '\n' in email or '\r' in email:
-        return Response(
-            {'message': 'Invalid email address.'},
-            status=status.HTTP_400_BAD_REQUEST
+    try:
+        # Save contact message to database
+        contact = ContactMessage.objects.create(
+            name=name,
+            email=email,
+            subject=subject,
+            message=message
         )
 
-    email_subject = f"Portfolio Contact: {subject}"
-
-    email_message = f"""
-You have received a new message from your portfolio website.
+        # Send email notification
+        send_mail(
+            subject=f"Portfolio Contact: {subject}",
+            message=f"""
+New portfolio contact message.
 
 Name: {name}
 Email: {email}
@@ -60,32 +66,27 @@ Subject: {subject}
 
 Message:
 {message}
-"""
-
-    try:
-        recipient = settings.CONTACT_RECIPIENT_EMAIL
-
-        if not recipient:
-            raise ValueError("CONTACT_RECIPIENT_EMAIL is not configured.")
-
-        send_mail(
-            subject=email_subject,
-            message=email_message,
+""",
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[recipient],
+            recipient_list=[settings.CONTACT_RECIPIENT_EMAIL],
             reply_to=[email],
             fail_silently=False,
         )
 
         return Response(
-            {'message': 'Your message has been sent successfully!'},
+            {
+                'message': 'Your message has been sent successfully!',
+                'id': contact.id
+            },
             status=status.HTTP_200_OK
         )
 
     except Exception:
-        logger.exception("Portfolio contact form email failed")
+        logger.exception("Portfolio contact form submission failed")
 
         return Response(
-            {'message': 'Unable to send your message. Please try again later.'},
+            {
+                'message': 'Unable to send your message. Please try again later.'
+            },
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
