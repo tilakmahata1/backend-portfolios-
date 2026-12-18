@@ -2,7 +2,7 @@
 import logging
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 
@@ -25,18 +25,21 @@ def submit_contact(request):
     subject = str(request.data.get('subject', '')).strip()
     message = str(request.data.get('message', '')).strip()
 
+    # Validate required fields
     if not all([name, email, subject, message]):
         return Response(
             {'message': 'All fields are required.'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
+    # Validate lengths
     if len(name) > 100 or len(subject) > 200 or len(message) > 5000:
         return Response(
             {'message': 'One or more fields exceed the allowed length.'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
+    # Validate email
     try:
         validate_email(email)
     except ValidationError:
@@ -46,7 +49,7 @@ def submit_contact(request):
         )
 
     try:
-        # Save contact message to database
+        # Save message in database
         contact = ContactMessage.objects.create(
             name=name,
             email=email,
@@ -54,10 +57,10 @@ def submit_contact(request):
             message=message
         )
 
-        # Send email notification
-        send_mail(
+        # Send email using EmailMessage
+        email_message = EmailMessage(
             subject=f"Portfolio Contact: {subject}",
-            message=f"""
+            body=f"""
 New portfolio contact message.
 
 Name: {name}
@@ -68,10 +71,11 @@ Message:
 {message}
 """,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[settings.CONTACT_RECIPIENT_EMAIL],
+            to=[settings.CONTACT_RECIPIENT_EMAIL],
             reply_to=[email],
-            fail_silently=False,
         )
+
+        email_message.send(fail_silently=False)
 
         return Response(
             {
